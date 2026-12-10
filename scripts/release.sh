@@ -166,43 +166,37 @@ if command -v gh >/dev/null 2>&1; then
   fi
 fi
 
-echo "→ Waiting for GitHub Actions to build Docker image..."
+echo "→ Waiting for GitHub Actions to build Docker image for ${TAG}..."
 CI_OK=0
 if command -v gh >/dev/null 2>&1; then
+  # Only accept a run for THIS tag (tag pushes set headBranch to the tag name).
+  # Never fall back to "newest run" — that matched an old release and reported false success.
   RUN_ID=""
-  for _ in $(seq 1 30); do
+  for _ in $(seq 1 60); do
     RUN_ID="$(
-      gh run list --repo "$REPO_SLUG" --workflow=docker-publish.yml --limit 10 \
-        --json databaseId,headBranch,displayTitle,event,status \
-        --jq ".[] | select(.headBranch == \"${TAG}\" or (.displayTitle | contains(\"${TAG}\"))) | .databaseId" \
+      gh run list --repo "$REPO_SLUG" --workflow=docker-publish.yml --limit 30 \
+        --json databaseId,headBranch \
+        --jq ".[] | select(.headBranch == \"${TAG}\") | .databaseId" \
         2>/dev/null | head -1 || true
     )"
     if [[ -n "$RUN_ID" && "$RUN_ID" != "null" ]]; then
       break
     fi
-    # Fallback: newest workflow_dispatch / tag push run
-    RUN_ID="$(gh run list --repo "$REPO_SLUG" --workflow=docker-publish.yml --limit 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)"
-    if [[ -n "$RUN_ID" && "$RUN_ID" != "null" ]]; then
-      # Only accept if it started after we pushed (within last 10 minutes)
-      CREATED="$(gh run view "$RUN_ID" --repo "$REPO_SLUG" --json createdAt -q .createdAt 2>/dev/null || true)"
-      if [[ -n "$CREATED" ]]; then
-        break
-      fi
-    fi
-    sleep 2
+    sleep 5
   done
 
   if [[ -n "$RUN_ID" && "$RUN_ID" != "null" ]]; then
-    echo "  Watching run ${RUN_ID}..."
-    if gh run watch "$RUN_ID" --repo "$REPO_SLUG" --exit-status; then
+    echo "  Watching run ${RUN_ID} (${TAG})..."
+    if gh run watch "$RUN_ID" --repo "$REPO_SLUG" --exit-status >/dev/null; then
       CI_OK=1
+      echo "  ✓ CI run ${RUN_ID} succeeded"
     else
       echo "⚠ GitHub Actions failed (often missing/invalid DOCKERHUB_USERNAME / DOCKERHUB_TOKEN)." >&2
       echo "  Fix: ./scripts/setup-publish-auth.sh" >&2
       echo "  Then: gh run rerun ${RUN_ID} --repo ${REPO_SLUG}" >&2
     fi
   else
-    echo "  (no workflow run found for ${TAG})"
+    echo "  (no CI run found for ${TAG} after 5 min)" >&2
   fi
 else
   echo "  Install 'gh' CLI to auto-wait for CI"
