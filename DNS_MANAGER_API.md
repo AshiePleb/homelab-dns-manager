@@ -58,6 +58,7 @@ WebHost auto-detect matches `internal_target` (normalized `host:port`) to each s
 | PATCH | `/api/v1/services/{id}` | Update upstream target (`target` or `forward_host`/`forward_port`); reloads Caddy |
 | DELETE | `/api/v1/services/{id}` | Remove proxy (key-owned only) |
 | GET | `/api/v1/records` | List DNS records created by this key |
+| POST | `/api/v1/records` | Create a plain A/AAAA/CNAME/TXT record (no Caddy proxy). Body: `hostname`, `record_type`, `content`, optional `proxied`, `ttl`. Counts against the key's DNS record limit; apex/www are protected |
 | DELETE | `/api/v1/records/{id}` | Remove a key-owned record |
 | GET | `/api/v1/catalog` | Read-only list of all linkable hostnames + internal targets |
 
