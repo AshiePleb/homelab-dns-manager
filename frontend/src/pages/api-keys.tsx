@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, Key, Plus, Trash2 } from "lucide-react";
+import { Copy, Key, Pencil, Plus, Trash2 } from "lucide-react";
 import { Navigate } from "react-router-dom";
 import { api, ApiKey, ApiKeyCreated, ApiEndpointInfo } from "@/lib/api";
 import { useAuth } from "@/context/auth";
@@ -21,6 +21,14 @@ export function ApiKeysPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [createdKey, setCreatedKey] = useState<ApiKeyCreated | null>(null);
   const [form, setForm] = useState({ name: "", max_dns_records: 10, max_services: 10 });
+  const [editingKey, setEditingKey] = useState<ApiKey | null>(null);
+  const [editForm, setEditForm] = useState({
+    name: "",
+    max_dns_records: 10,
+    max_services: 10,
+    is_active: true,
+  });
+  const [savingEdit, setSavingEdit] = useState(false);
 
   if (!isAdmin) return <Navigate to="/" replace />;
 
@@ -57,6 +65,39 @@ export function ApiKeysPage() {
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to create API key");
+    }
+  };
+
+  const openEdit = (key: ApiKey) => {
+    setError("");
+    setEditingKey(key);
+    setEditForm({
+      name: key.name,
+      max_dns_records: key.max_dns_records,
+      max_services: key.max_services,
+      is_active: key.is_active,
+    });
+  };
+
+  const saveEdit = async () => {
+    if (!editingKey || savingEdit) return;
+    setError("");
+    setSavingEdit(true);
+    try {
+      await api.updateApiKey(editingKey.id, {
+        name: editForm.name.trim(),
+        max_dns_records: Math.max(1, Math.min(500, Number(editForm.max_dns_records) || 1)),
+        max_services: Math.max(1, Math.min(500, Number(editForm.max_services) || 1)),
+        is_active: editForm.is_active,
+      });
+      const updatedName = editForm.name.trim();
+      setEditingKey(null);
+      await load();
+      setMessage(`Updated ${updatedName}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to update API key");
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -194,11 +235,16 @@ export function ApiKeysPage() {
               {key.last_used_at ? formatDate(key.last_used_at) : "Never"}
             </TableCell>
             <TableCell className="text-right">
-              {key.is_active && (
-                <Button variant="ghost" size="sm" onClick={() => revokeKey(key)}>
-                  <Trash2 className="h-3.5 w-3.5 text-destructive" />
+              <div className="inline-flex items-center justify-end gap-1">
+                <Button variant="ghost" size="sm" onClick={() => openEdit(key)} title="Edit API key">
+                  <Pencil className="h-3.5 w-3.5" />
                 </Button>
-              )}
+                {key.is_active && (
+                  <Button variant="ghost" size="sm" onClick={() => revokeKey(key)} title="Revoke API key">
+                    <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                  </Button>
+                )}
+              </div>
             </TableCell>
           </TableRow>
         ))}
@@ -245,6 +291,68 @@ export function ApiKeysPage() {
               </Button>
               <Button onClick={createKey} disabled={!form.name.trim()}>
                 Create
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editingKey && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50" onClick={() => !savingEdit && setEditingKey(null)} />
+          <div className="relative w-full max-w-md rounded-lg border border-border bg-background p-5 shadow-xl space-y-4">
+            <div>
+              <h3 className="font-semibold">Edit API key</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Key <code className="font-mono">{editingKey.key_prefix}…</code> · Currently using{" "}
+                {editingKey.usage.dns_records} DNS, {editingKey.usage.services} services
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label>Name</Label>
+              <Input
+                value={editForm.name}
+                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                placeholder="HomeLab WebHost"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <Label>Max DNS records</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={editForm.max_dns_records}
+                  onChange={(e) => setEditForm({ ...editForm, max_dns_records: Number(e.target.value) })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Max services</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={editForm.max_services}
+                  onChange={(e) => setEditForm({ ...editForm, max_services: Number(e.target.value) })}
+                />
+              </div>
+            </div>
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editForm.is_active}
+                onChange={(e) => setEditForm({ ...editForm, is_active: e.target.checked })}
+                className="h-4 w-4 rounded border-border"
+              />
+              <span>Active (uncheck to revoke)</span>
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setEditingKey(null)} disabled={savingEdit}>
+                Cancel
+              </Button>
+              <Button onClick={saveEdit} disabled={!editForm.name.trim() || savingEdit}>
+                {savingEdit ? "Saving…" : "Save changes"}
               </Button>
             </div>
           </div>

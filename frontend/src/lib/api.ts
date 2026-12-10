@@ -435,6 +435,13 @@ class ApiClient {
     return this.request<ApiKeyCreated>("/api-keys", { method: "POST", body: JSON.stringify(data) });
   }
 
+  updateApiKey(
+    id: number,
+    data: { name?: string; max_dns_records?: number; max_services?: number; is_active?: boolean }
+  ) {
+    return this.request<ApiKey>(`/api-keys/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+  }
+
   revokeApiKey(id: number) {
     return this.request(`/api-keys/${id}`, { method: "DELETE" });
   }
