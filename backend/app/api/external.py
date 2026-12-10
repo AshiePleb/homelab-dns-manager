@@ -8,6 +8,7 @@ from sqlalchemy.orm import selectinload
 from app.database import get_db
 from app.models import ApiKey, DNSRecord, ProxyHost, Domain
 from app.schemas import (
+    ApiDNSRecordCreate,
     CatalogItem,
     ExternalApiInfo,
     ServiceProvisionRequest,
@@ -20,6 +21,7 @@ from app.schemas import (
 )
 from app.core.deps import get_api_key
 from app.services.api_key_service import get_usage
+from app.services.api_record_service import create_api_dns_record
 from app.services.catalog_service import list_linkable_catalog
 from app.services.service_provision import (
     provision_service,
@@ -62,6 +64,7 @@ async def api_info(
             "update_service": f"{base}/services/{{proxy_host_id}}",
             "delete_service": f"{base}/services/{{proxy_host_id}}",
             "records": f"{base}/records",
+            "create_record": f"{base}/records",
             "delete_record": f"{base}/records/{{record_id}}",
             "catalog": f"{base}/catalog",
             "check_port": f"{base}/services/check-port",
@@ -247,6 +250,37 @@ async def list_records(
         }
         for r in records
     ]
+
+
+@router.post("/records", status_code=201)
+async def create_record(
+    data: ApiDNSRecordCreate,
+    db: AsyncSession = Depends(get_db),
+    api_key: ApiKey = Depends(get_api_key),
+):
+    """Create a plain DNS record (A/AAAA/CNAME/TXT). Does not create a Caddy proxy."""
+    try:
+        record = await create_api_dns_record(
+            db,
+            api_key,
+            hostname=data.hostname,
+            record_type=data.record_type,
+            content=data.content,
+            proxied=data.proxied,
+            ttl=data.ttl,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {
+        "id": record.id,
+        "hostname": record.hostname,
+        "record_type": record.record_type,
+        "content": record.content,
+        "proxied": record.proxied,
+        "ttl": record.ttl,
+        "managed": record.managed,
+        "status": record.status,
+    }
 
 
 @router.delete("/records/{record_id}")

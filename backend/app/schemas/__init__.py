@@ -309,6 +309,14 @@ class GeneralSettings(BaseModel):
     default_zone: str | None = None
 
 
+class ApiDNSRecordCreate(BaseModel):
+    hostname: str = Field(description="Full hostname, e.g. _acme.home.example.com")
+    record_type: str = Field(default="A", description="A, AAAA, CNAME, or TXT")
+    content: str = Field(description="IP address, target hostname, or text value")
+    proxied: bool = Field(default=False, description="Cloudflare orange-cloud proxy (A/AAAA/CNAME only)")
+    ttl: int = Field(default=1, ge=1, le=86400, description="1 = automatic")
+
+
 class ServiceProvisionRequest(BaseModel):
     subdomain: str = Field(description="Subdomain label only, e.g. home")
     forward_host: str = ""
