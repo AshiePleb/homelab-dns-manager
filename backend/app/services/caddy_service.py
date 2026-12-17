@@ -20,7 +20,17 @@ DOCKER_SOCK = os.environ.get("DOCKER_SOCKET", "/var/run/docker.sock")
 
 def _site_block(hostname: str, forward_host: str, forward_port: int, ssl_mode: str) -> str:
     upstream = f"{forward_host}:{forward_port}"
-    return f"""{hostname} {{
+    # ZeroSSL chains through USERTrust, which Android 7–9 still trust.
+    # Let's Encrypt's Root YE chain does not, so old Sony TVs show the server offline.
+    tls = ""
+    if ssl_mode == "zerossl":
+        tls = """
+    tls {
+        ca https://acme.zerossl.com/v2/DV90
+        key_type rsa2048
+    }
+"""
+    return f"""{hostname} {{{tls}
     reverse_proxy {upstream}
 }}
 """
